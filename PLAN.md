@@ -5,7 +5,8 @@
   "walk and point" and "plan photo" modes.
 - Files: `index.html` (screens), `vastu.js` (maths and rules), `wmm2025.js` (magnetic model), `test.js`.
 - Checks: `node test.js` passes. True-north maths matches 113 official WMM test points.
-- Not done yet: putting it online. The phone compass only works on an https web address.
+- Online at https://harshwasu-debug.github.io/vastu-check/ (public GitHub repo
+  harshwasu-debug/vastu-check). To update it, commit and push in this folder.
 - Not tested yet: the compass on a real phone, and a real plan with a known Vastu result.
 - Left out: PDF plans (photos only) and zooming the plan to tap corners.
 
