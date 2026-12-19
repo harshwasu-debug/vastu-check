@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#7a2e0e">
+<title>Vastu Check</title>
+<style>
+  :root { --brand: #7a2e0e; --ink: #1d1d1d; --soft: #6b6b6b; --line: #e3ddd6; --bg: #fbf8f4;
+          --good: #1d7a3a; --ok: #3a6ea5; --differ: #a86a00; --bad: #b3261e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 20px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: var(--brand); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 22px; margin: 0; flex: 1; }
+  header button { background: transparent; color: #fff; border: 2px solid #fff6; border-radius: 10px; font-size: 17px; padding: 6px 12px; }
+  main { max-width: 640px; margin: 0 auto; padding: 18px 16px 120px; }
+  h2 { font-size: 24px; margin: 6px 0 10px; }
+  p { margin: 8px 0 14px; }
+  .hint { color: var(--soft); font-size: 17px; }
+  .btn { display: block; width: 100%; min-height: 64px; margin: 12px 0; padding: 14px 18px; border: 0; border-radius: 16px;
+         background: var(--brand); color: #fff; font-size: 21px; font-weight: 600; text-align: center; }
+  .btn.alt { background: #fff; color: var(--brand); border: 2px solid var(--brand); }
+  .btn.small { min-height: 52px; font-size: 18px; }
+  .btn:disabled { opacity: .45; }
+  .row { display: flex; gap: 10px; } .row > * { flex: 1; }
+  .rooms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .rooms button { min-height: 70px; border-radius: 14px; border: 2px solid var(--line); background: #fff; font-size: 18px; padding: 8px; }
+  .rooms button b { display: block; font-size: 26px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin: 12px 0; }
+  .dial { text-align: center; padding: 14px; }
+  .dial .deg { font-size: 54px; font-weight: 700; line-height: 1.1; }
+  .dial .zone { font-size: 22px; color: var(--brand); font-weight: 600; }
+  .warn { background: #fff4e0; border: 2px solid #f0c060; border-radius: 14px; padding: 12px 14px; margin: 12px 0; }
+  .badge { display: inline-block; padding: 3px 12px; border-radius: 99px; color: #fff; font-size: 16px; font-weight: 600; }
+  .good { background: var(--good); } .ok { background: var(--ok); } .differ { background: var(--differ); } .bad { background: var(--bad); }
+  .item { display: flex; gap: 10px; align-items: flex-start; border-top: 1px solid var(--line); padding: 12px 0; }
+  .item:first-child { border-top: 0; }
+  .item .t { flex: 1; }
+  .item .x { background: none; border: 0; color: var(--soft); font-size: 26px; padding: 0 6px; }
+  canvas { width: 100%; display: block; border-radius: 12px; background: #fff; border: 1px solid var(--line); touch-action: manipulation; }
+  select, input[type=number] { font-size: 20px; padding: 12px; width: 100%; border-radius: 12px; border: 2px solid var(--line); background: #fff; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fffffff0; border-top: 1px solid var(--line); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .bar .row { max-width: 640px; margin: 0 auto; } .bar .btn { margin: 0; }
+  @media print { header, .bar, .noprint { display: none !important; } main { padding: 0; } body { background: #fff; font-size: 14px; } }
+</style>
+</head>
+<body>
+<header><h1>Vastu Check</h1><button id="homeBtn" onclick="go('home')">Home</button></header>
+<main id="app"></main>
+<script src="wmm2025.js"></script>
+<script src="vastu.js"></script>
+<script>
+// ---------------- Saved state ----------------
+var S = load() || fresh();
+function fresh() { return { mode: null, decl: null, place: '', rooms: [], img: null, outline: [], north: null, door: null, readings: [] }; }
+function load() { try { return JSON.parse(localStorage.getItem('vastu')); } catch (e) { return null; } }
+function save() { try { localStorage.setItem('vastu', JSON.stringify(S)); } catch (e) { alert('The phone is out of space, so this home was not saved.'); } }
+
+var ICON = { door: '🚪', kitchen: '🍳', master: '🛏️', bedroom: '🛌', toilet: '🚽', puja: '🪔', living: '🛋️', dining: '🍽️',
+             study: '📚', stairs: '🪜', store: '📦', guest: '🧳', sump: '💧', tank: '🛢️', septic: '🕳️' };
+var CITIES = [['Delhi', 28.61, 77.21], ['Mumbai', 19.08, 72.88], ['Bengaluru', 12.97, 77.59], ['Chennai', 13.08, 80.27],
+  ['Kolkata', 22.57, 88.36], ['Hyderabad', 17.39, 78.49], ['Pune', 18.52, 73.86], ['Ahmedabad', 23.02, 72.57],
+  ['Jaipur', 26.91, 75.79], ['Lucknow', 26.85, 80.95], ['Chandigarh', 30.73, 76.78], ['Dubai', 25.2, 55.27], ['Abu Dhabi', 24.45, 54.38]];
+
+var app = document.getElementById('app');
+var page = 'home';
+function go(s) { stopCompass(); page = s; window.scrollTo(0, 0); render(); }
+function h(html) { app.innerHTML = html; }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function bar(html) { return '<div class="bar"><div class="row">' + html + '</div></div>'; }
+
+// ---------------- Compass ----------------
+// Android Chrome gives "absolute" orientation: alpha is measured from magnetic north.
+var live = null, onLive = null, samples = null, flat = true;
+function onOrient(e) {
+  if (e.alpha == null) return;
+  if (e.type === 'deviceorientation' && !e.absolute) return;
+  var turn = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  live = V.norm360(360 - e.alpha + turn);
+  flat = Math.abs(e.beta) < 25 && Math.abs(e.gamma) < 25;
+  if (samples && flat) samples.push(live);
+  if (onLive) onLive();
+}
+var V = Vastu, listening = false;
+function hasCompass() { return 'ondeviceorientationabsolute' in window || 'ondeviceorientation' in window; }
+function startCompass(cb) {
+  onLive = cb;
+  if (!listening) {
+    window.addEventListener('ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation', onOrient);
+    listening = true;
+  }
+}
+function stopCompass() { onLive = null; samples = null; }
+function trueBearing(mag) { return V.norm360(mag + (S.decl || 0)); }
+
+// Hold still for 3 seconds and average. Calls done({mean, spread}) with a TRUE bearing, or null.
+function capture(done) {
+  samples = [];
+  setTimeout(function () {
+    var got = samples; samples = null;
+    if (!got || got.length < 10) return done(null, 'flat');
+    var cm = V.circularMean(got);
+    if (cm.spread > 6) return done(null, 'shaky');
+    done({ mean: trueBearing(cm.mean), spread: cm.spread });
+  }, 3000);
+}
+var CAPTURE_ERR = {
+  flat: 'Hold the phone flat, like a plate, and try again.',
+  shaky: 'The reading kept moving. Step away from the fridge, steel cupboards, TV and wires. Then wave the phone in a figure 8 and try again.'
+};
+
+// A compass panel: live reading plus a Record button. Falls back to typing a number.
+function compassPanel(title, help, onDone) {
+  if (!hasCompass()) return manualPanel(title, help, onDone);
+  h('<h2>' + title + '</h2><p>' + help + '</p>' +
+    '<div class="card dial"><div class="deg" id="deg">--</div><div class="zone" id="zn">Waiting for the compass…</div></div>' +
+    '<div id="msg"></div>' +
+    '<button class="btn" id="rec">Record (hold still 3 seconds)</button>' +
+    '<button class="btn alt small" id="man">The compass does not work</button>');
+  var seen = false;
+  startCompass(function () {
+    seen = true;
+    var b = trueBearing(live);
+    document.getElementById('deg').textContent = Math.round(b) + '°';
+    document.getElementById('zn').textContent = flat ? V.ZONE_NAMES[V.zoneOf(b)] : 'Hold the phone flat';
+  });
+  setTimeout(function () { if (!seen && document.getElementById('zn')) document.getElementById('zn').textContent = 'No compass found. Use the button below.'; }, 2500);
+  document.getElementById('man').onclick = function () { stopCompass(); manualPanel(title, help, onDone); };
+  document.getElementById('rec').onclick = function () {
+    var btn = this; btn.disabled = true; btn.textContent = 'Hold still…';
+    document.getElementById('msg').innerHTML = '';
+    capture(function (r, err) {
+      btn.disabled = false; btn.textContent = 'Record (hold still 3 seconds)';
+      if (!r) { document.getElementById('msg').innerHTML = '<div class="warn">' + CAPTURE_ERR[err] + '</div>'; return; }
+      S.readings.push(Math.round(r.spread * 10) / 10);
+      stopCompass(); onDone(r.mean);
+    });
+  };
+}
+function manualPanel(title, help, onDone) {
+  h('<h2>' + title + '</h2><p>' + help + '</p>' +
+    '<p class="hint">Open any compass app, point it the same way, and type the number it shows (0 to 359).</p>' +
+    '<input type="number" id="num" min="0" max="359" inputmode="numeric" placeholder="For example 45">' +
+    '<button class="btn" id="ok">Save</button>');
+  document.getElementById('ok').onclick = function () {
+    var n = parseFloat(document.getElementById('num').value);
+    if (isNaN(n) || n < 0 || n >= 360) return alert('Please type a number from 0 to 359.');
+    onDone(trueBearing(n));
+  };
+}
+
+// ---------------- Location -> true north correction ----------------
+function locationStep(next) {
+  h('<h2>Where is this home?</h2>' +
+    '<p>A compass points to magnetic north, which is a little off from true north. The app needs the location to correct this.</p>' +
+    '<button class="btn" id="gps">Use my location</button>' +
+    '<p class="hint">Or pick the nearest city:</p><select id="city"><option value="">Choose a city</option>' +
+    CITIES.map(function (c, i) { return '<option value="' + i + '">' + c[0] + '</option>'; }).join('') + '</select>' +
+    '<div id="msg"></div>');
+  function set(lat, lon, name) {
+    S.decl = V.declination(lat, lon, new Date()); S.place = name; save(); next();
+  }
+  document.getElementById('city').onchange = function () { var c = CITIES[this.value]; if (c) set(c[1], c[2], c[0]); };
+  document.getElementById('gps').onclick = function () {
+    var btn = this; btn.disabled = true; btn.textContent = 'Finding location…';
+    navigator.geolocation.getCurrentPosition(function (p) {
+      set(p.coords.latitude, p.coords.longitude, 'your location');
+    }, function () {
+      btn.disabled = false; btn.textContent = 'Use my location';
+      document.getElementById('msg').innerHTML = '<div class="warn">The location was not found. Please pick the nearest city.</div>';
+    }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+  };
+}
+
+// ---------------- Room picker ----------------
+function roomPicker(title, onPick, extra) {
+  var keys = Object.keys(V.ROOMS);
+  h('<h2>' + title + '</h2>' + (extra || '') + '<div class="rooms">' + keys.map(function (k) {
+    return '<button data-k="' + k + '"><b>' + ICON[k] + '</b>' + V.ROOMS[k].label + '</button>';
+  }).join('') + '</div>' + bar('<button class="btn alt" onclick="go(\'' + (S.mode === 'plan' ? 'planRooms' : 'walkList') + '\')">Back</button>'));
+  app.querySelectorAll('.rooms button').forEach(function (b) { b.onclick = function () { onPick(b.dataset.k); }; });
+}
+
+// ---------------- Screens ----------------
+var screens = {
+  home: function () {
+    var has = S.rooms.length > 0;
+    h('<h2>Check your home\'s Vastu</h2>' +
+      '<p>This app tells you which direction each room is in, and whether that is good for Vastu.</p>' +
+      (has ? '<button class="btn" onclick="go(\'report\')">See my last result</button>' : '') +
+      '<button class="btn ' + (has ? 'alt' : '') + '" onclick="startMode(\'walk\')">🚶 Walk and point<br><span style="font-weight:400;font-size:17px">Easy. Stand in the middle and point the phone.</span></button>' +
+      '<button class="btn alt" onclick="startMode(\'plan\')">📐 Use a floor plan photo<br><span style="font-weight:400;font-size:17px">More exact. Also checks the main door spot.</span></button>' +
+      '<p class="hint">Your home details stay on this phone. Nothing is sent anywhere.</p>');
+    document.getElementById('homeBtn').style.visibility = 'hidden';
+  },
+
+  // ----- Walk and point -----
+  walkCentre: function () {
+    h('<h2>Stand in the middle of the home</h2>' +
+      '<p>Go to the middle point of the whole home, not just one room. Stand away from the fridge, TV and steel cupboards.</p>' +
+      '<p class="hint">Tip: before you start, wave the phone slowly in a figure 8 a few times. This helps the compass.</p>' +
+      bar('<button class="btn" onclick="go(\'walkList\')">I am in the middle</button>'));
+  },
+  walkList: function () {
+    h('<h2>Rooms</h2>' +
+      (S.rooms.length ? '<div class="card">' + S.rooms.map(roomLine).join('') + '</div>' : '<p>No rooms yet. Add the first room.</p>') +
+      '<button class="btn" onclick="go(\'walkPick\')">➕ Add a room</button>' +
+      bar('<button class="btn alt" onclick="go(\'home\')">Back</button><button class="btn" onclick="go(\'report\')" ' + (S.rooms.length ? '' : 'disabled') + '>See result</button>'));
+    wireDelete();
+  },
+  walkPick: function () {
+    roomPicker('Which room?', function (k) {
+      compassPanel(ICON[k] + ' ' + V.ROOMS[k].label,
+        'Stay in the middle of the home. Hold the phone flat. Point the <b>top of the phone</b> at the middle of the ' + V.ROOMS[k].label.toLowerCase() + '.',
+        function (b) { S.rooms.push({ type: k, bearing: Math.round(b * 10) / 10 }); save(); go('walkList'); });
+    });
+  },
+
+  // ----- Floor plan -----
+  planPhoto: function () {
+    h('<h2>Photo of the floor plan</h2>' +
+      '<p>Take a clear photo of the plan from straight above, or choose a saved picture.</p>' +
+      '<input type="file" id="f" accept="image/*" style="display:none">' +
+      '<button class="btn" onclick="document.getElementById(\'f\').click()">📷 Take or choose a photo</button>' +
+      bar('<button class="btn alt" onclick="go(\'home\')">Back</button>'));
+    document.getElementById('f').onchange = function () {
+      var file = this.files[0]; if (!file) return;
+      var img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        S.img = c.toDataURL('image/jpeg', 0.8); S.outline = []; S.rooms = []; S.north = null; S.door = null; save();
+        go('planOutline');
+      };
+      img.src = URL.createObjectURL(file);
+    };
+  },
+  planOutline: function () {
+    h('<h2>Tap the outside corners</h2><p>Tap each corner of the <b>outer wall</b> of the home, going round in order.</p>' +
+      '<canvas id="cv"></canvas>' +
+      bar('<button class="btn alt" id="undo">Undo</button><button class="btn" id="done">Done</button>'));
+    planCanvas(function (p) { S.outline.push(p); save(); draw(); });
+    document.getElementById('undo').onclick = function () { S.outline.pop(); save(); draw(); };
+    document.getElementById('done').onclick = function () {
+      if (S.outline.length < 3) return alert('Please tap at least 3 corners.');
+      go('planNorth');
+    };
+  },
+  planNorth: function () {
+    h('<h2>Which way is north?</h2>' +
+      '<button class="btn" onclick="go(\'planArrow\')">The plan has a North arrow</button>' +
+      '<button class="btn alt" onclick="go(\'planWallPick\')">Use the phone compass<br><span style="font-weight:400;font-size:17px">More exact. You must be at the home.</span></button>' +
+      '<p class="hint">North arrows on plans are often only roughly right. The phone compass is better if you are at the home.</p>' +
+      bar('<button class="btn alt" onclick="go(\'planOutline\')">Back</button>'));
+  },
+  planArrow: function () {
+    var taps = [];
+    h('<h2>Tap the North arrow</h2><p>Tap the <b>tail</b> of the arrow first, then its <b>tip</b>.</p><canvas id="cv"></canvas>' +
+      bar('<button class="btn alt" onclick="go(\'planNorth\')">Back</button>'));
+    planCanvas(function (p) {
+      taps.push(p); draw(taps);
+      if (taps.length === 2) {
+        S.north = V.screenAngle(taps[1].x - taps[0].x, taps[1].y - taps[0].y); S.northHow = 'plan arrow'; save(); go('planRooms');
+      }
+    });
+  },
+  planWallPick: function () {
+    var taps = [];
+    h('<h2>Pick one long wall</h2><p>On the plan, tap one end of a long wall (A), then the other end (B).</p><canvas id="cv"></canvas>' +
+      bar('<button class="btn alt" onclick="go(\'planNorth\')">Back</button>'));
+    planCanvas(function (p) {
+      taps.push(p); draw(taps);
+      if (taps.length === 2) {
+        var wallScreen = V.screenAngle(taps[1].x - taps[0].x, taps[1].y - taps[0].y);
+        var after = function () {
+          compassPanel('Point along that wall',
+            'Go to that wall in the home. Put the phone flat on a table or the floor, right next to the wall. Point the <b>top of the phone</b> from A towards B.',
+            function (b) { S.north = V.norm360(wallScreen - b); S.northHow = 'phone compass'; save(); go('planRooms'); });
+        };
+        S.decl == null ? locationStep(after) : after();
+      }
+    });
+  },
+  planRooms: function () {
+    h('<h2>Mark the rooms</h2><p>Add each room, then tap the <b>middle</b> of it on the plan. For the main door, tap the door itself.</p>' +
+      '<canvas id="cv"></canvas>' +
+      (S.rooms.length || S.door ? '<div class="card">' + (S.door ? '<div class="item"><div class="t">🚪 Main door marked</div></div>' : '') + S.rooms.map(roomLine).join('') + '</div>' : '') +
+      '<button class="btn" onclick="go(\'planPick\')">➕ Add a room</button>' +
+      bar('<button class="btn alt" onclick="go(\'planNorth\')">Back</button><button class="btn" onclick="go(\'report\')" ' + (S.rooms.length || S.door ? '' : 'disabled') + '>See result</button>'));
+    planCanvas(null); wireDelete();
+  },
+  planPick: function () {
+    roomPicker('Which room?', function (k) {
+      h('<h2>' + ICON[k] + ' ' + V.ROOMS[k].label + '</h2><p>' + (k === 'door' ? 'Tap the main door on the outer wall.' : 'Tap the middle of this room on the plan.') + '</p>' +
+        '<canvas id="cv"></canvas>' + bar('<button class="btn alt" onclick="go(\'planRooms\')">Back</button>'));
+      planCanvas(function (p) {
+        if (k === 'door') S.door = p; else S.rooms.push({ type: k, at: p });
+        save(); go('planRooms');
+      });
+    });
+  },
+
+  report: function () { renderReport(); }
+};
+
+function startMode(m) {
+  S = fresh(); S.mode = m; save();
+  if (m === 'walk') locationStep(function () { go('walkCentre'); });
+  else go('planPhoto');
+}
+
+// ---------------- Room results ----------------
+function roomZone(r) {
+  if (S.mode === 'walk') return V.zoneOf(r.bearing);
+  var c = V.centroid(S.outline), g = V.makeGrid(S.outline, S.north), cell = V.gridCell(g, r.at);
+  if (V.deityOf(cell.col, cell.row) === 'Brahma') return 'C';
+  return V.zoneOf(V.bearingOnPlan(c, r.at, S.north));
+}
+function zoneName(z) { return z === 'C' ? 'Centre of the home' : V.ZONE_NAMES[z]; }
+function roomLine(r, i) {
+  var ready = S.mode === 'walk' || (S.north != null && S.outline.length >= 3);
+  var z = ready ? roomZone(r) : null, j = z ? V.judgeRoom(r.type, z) : null;
+  return '<div class="item"><div class="t"><b>' + ICON[r.type] + ' ' + V.ROOMS[r.type].label + '</b><br>' +
+    (z ? zoneName(z) + ' &nbsp;<span class="badge ' + j.verdict + '">' + j.text + '</span>' : '') +
+    '</div><button class="x noprint" data-del="' + i + '" aria-label="Remove">✕</button></div>';
+}
+function wireDelete() {
+  app.querySelectorAll('[data-del]').forEach(function (b) {
+    b.onclick = function () { if (confirm('Remove this room?')) { S.rooms.splice(+b.dataset.del, 1); save(); render(); } };
+  });
+}
+
+// ---------------- Plan drawing ----------------
+var cv, ctx, imgEl, extraPts = [], showGrid = false;
+function planCanvas(onTap) {
+  cv = document.getElementById('cv'); ctx = cv.getContext('2d'); extraPts = [];
+  imgEl = new Image();
+  imgEl.onload = function () { cv.width = imgEl.width; cv.height = imgEl.height; draw(); };
+  imgEl.src = S.img;
+  cv.onclick = onTap ? function (e) {
+    var r = cv.getBoundingClientRect();
+    onTap({ x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height });
+  } : null;
+}
+function draw(extra) {
+  if (extra) extraPts = extra;
+  if (!imgEl || !imgEl.width) return;
+  var s = cv.width / 400; // line size that looks the same on any photo size
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(imgEl, 0, 0);
+  var o = S.outline;
+  if (o.length) {
+    ctx.lineWidth = 2.5 * s; ctx.strokeStyle = '#7a2e0e'; ctx.fillStyle = 'rgba(122,46,14,.08)';
+    ctx.beginPath(); o.forEach(function (p, i) { i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); });
+    if (o.length > 2) ctx.closePath(); ctx.fill(); ctx.stroke();
+    o.forEach(function (p) { dot(p, '#7a2e0e', 5 * s); });
+  }
+  if (S.north != null && o.length > 2) drawZones(s);
+  extraPts.forEach(function (p, i) { dot(p, '#3a6ea5', 7 * s); label(p, i ? 'B' : 'A', s); });
+  S.rooms.forEach(function (r) {
+    if (!r.at) return;
+    var z = S.north != null ? roomZone(r) : null, v = z ? V.judgeRoom(r.type, z).verdict : 'ok';
+    dot(r.at, getComputedStyle(document.documentElement).getPropertyValue('--' + v).trim(), 9 * s);
+    label(r.at, ICON[r.type], s);
+  });
+  if (S.door) { dot(S.door, '#000', 8 * s); label(S.door, '🚪', s); }
+}
+function dot(p, color, r) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7); ctx.fill(); }
+function label(p, t, s) { ctx.font = (18 * s) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(t, p.x, p.y - 12 * s); }
+function drawZones(s) {
+  var c = V.centroid(S.outline), R = Math.hypot(cv.width, cv.height);
+  ctx.save();
+  ctx.beginPath(); S.outline.forEach(function (p, i) { i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }); ctx.closePath(); ctx.clip();
+  if (showGrid) drawGrid(s);
+  ctx.strokeStyle = 'rgba(122,46,14,.75)'; ctx.lineWidth = 1.5 * s; ctx.setLineDash([6 * s, 5 * s]);
+  for (var k = 0; k < 16; k++) {
+    var a = (S.north + 11.25 + 22.5 * k) * Math.PI / 180;
+    ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + R * Math.sin(a), c.y - R * Math.cos(a)); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.font = 'bold ' + (13 * s) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  var reach = Math.min(cv.width, cv.height) * 0.3;
+  V.ZONES.forEach(function (z, k) {
+    var a = (S.north + 22.5 * k) * Math.PI / 180, x = c.x + reach * Math.sin(a), y = c.y - reach * Math.cos(a);
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(x - 16 * s, y - 9 * s, 32 * s, 18 * s);
+    ctx.fillStyle = z === 'N' ? '#b3261e' : '#7a2e0e'; ctx.fillText(z, x, y);
+  });
+  ctx.restore();
+  dot(c, '#b3261e', 6 * s); ctx.textBaseline = 'alphabetic';
+}
+function drawGrid(s) {
+  var g = V.makeGrid(S.outline, S.north), b = g.box;
+  ctx.strokeStyle = 'rgba(58,110,165,.55)'; ctx.lineWidth = 1 * s;
+  for (var i = 0; i <= 9; i++) {
+    var u = b.u0 + (b.u1 - b.u0) * i / 9, v = b.v0 + (b.v1 - b.v0) * i / 9;
+    line(g.fromUV(u, b.v0), g.fromUV(u, b.v1)); line(g.fromUV(b.u0, v), g.fromUV(b.u1, v));
+  }
+  ctx.font = (9 * s) + 'px sans-serif'; ctx.fillStyle = 'rgba(30,60,100,.9)'; ctx.textAlign = 'center';
+  var done = {};
+  for (var col = 0; col < 9; col++) for (var row = 0; row < 9; row++) {
+    var name = V.deityOf(col, row);
+    if (done[name] && name.indexOf('/') < 0 && ['Brahma', 'Aryama', 'Mitra', 'Vivasvan', 'Prithvidhara'].indexOf(name) >= 0) continue;
+    done[name] = 1;
+    var p = g.fromUV(b.u0 + (b.u1 - b.u0) * (col + 0.5) / 9, b.v1 - (b.v1 - b.v0) * (row + 0.5) / 9);
+    ctx.fillText(name.split(' / ')[0], p.x, p.y);
+  }
+}
+function line(a, b) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+
+// ---------------- Report ----------------
+function renderReport() {
+  var plan = S.mode === 'plan';
+  if (plan && (S.north == null || S.outline.length < 3)) return go('planRooms');
+  var rows = S.rooms.map(function (r) { var z = roomZone(r); return { r: r, z: z, j: V.judgeRoom(r.type, z) }; });
+  var count = { good: 0, ok: 0, differ: 0, bad: 0 };
+  rows.forEach(function (x) { count[x.j.verdict]++; });
+  var html = '<h2>Your Vastu result</h2>' +
+    '<p>' + ['good', 'ok', 'differ', 'bad'].map(function (k) { return '<span class="badge ' + k + '">' + count[k] + ' ' + V.VERDICT_TEXT[k] + '</span>'; }).join(' ') + '</p>';
+  if (plan) {
+    html += '<canvas id="cv"></canvas><label class="noprint" style="display:block;margin:10px 0;font-size:18px"><input type="checkbox" id="grid" ' + (showGrid ? 'checked' : '') +
+      ' style="width:22px;height:22px;vertical-align:middle"> Show the 45-deity grid</label>';
+  }
+  if (plan && S.door) {
+    var dp = V.doorPada(V.makeGrid(S.outline, S.north), S.door);
+    html += '<div class="card"><b>🚪 Main door: ' + dp.code + ' (' + dp.deity + ')</b> <span class="badge ' + dp.verdict + '">' + V.VERDICT_TEXT[dp.verdict] + '</span><p>' + dp.note + '</p></div>';
+  }
+  html += '<div class="card">' + (rows.length ? rows.map(function (x) {
+    return '<div class="item"><div class="t"><b>' + ICON[x.r.type] + ' ' + V.ROOMS[x.r.type].label + '</b> &nbsp;<span class="badge ' + x.j.verdict + '">' + x.j.text + '</span><br>' +
+      zoneName(x.z) + (x.j.fix ? '<br><span class="hint">' + x.j.fix + '</span>' : '') + '</div></div>';
+  }).join('') : '<p>No rooms were marked.</p>') + '</div>';
+  if (plan) {
+    var g = V.makeGrid(S.outline, S.north), miss = V.missingParts(S.outline, S.north, g);
+    html += '<div class="card"><b>Shape of the home</b>' + (miss.length
+      ? '<p>Parts are missing from the full rectangle in: ' + miss.map(function (m) { return zoneName(m.zone) + ' (' + m.pct + '%)'; }).join(', ') +
+        '.</p><p class="hint">A missing North-East or South-West part matters most. Ask an expert about remedies.</p>'
+      : '<p>The home is a full rectangle or square. This is good.</p>') +
+      (Math.abs(g.tilt) > 10 ? '<p class="hint">The walls are turned ' + Math.abs(Math.round(g.tilt)) + '° away from north, so some experts treat this as a tilted home.</p>' : '') + '</div>';
+  }
+  html += '<div class="card hint"><b>How exact is this?</b><br>' +
+    (S.northHow === 'plan arrow' ? 'North was taken from the arrow on the plan, which may be only roughly right. ' :
+      'The compass reading was corrected to true north for ' + esc(S.place || 'the home') + ' (' + (S.decl || 0).toFixed(1) + '°). ') +
+    'A phone compass can be a few degrees off near metal, so a room close to a zone line may really be in the next zone. ' +
+    '"Experts differ" means Vastu teachers do not agree on that case. This app is a guide; ask an expert before any building work.</div>';
+  html += bar('<button class="btn alt" onclick="go(\'' + (plan ? 'planRooms' : 'walkList') + '\')">Edit</button><button class="btn" onclick="window.print()">Save as PDF</button>');
+  h(html);
+  if (plan) {
+    planCanvas(null);
+    document.getElementById('grid').onchange = function () { showGrid = this.checked; draw(); };
+  }
+}
+
+function render() {
+  document.getElementById('homeBtn').style.visibility = 'visible';
+  screens[page]();
+}
+render();
+</script>
+</body>
+</html>
